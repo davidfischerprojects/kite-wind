@@ -84,11 +84,11 @@ const SPOTS = [
  {id:'dolphin',name:'Dolphin Beach',area:'Blouberg (home)',lat:-33.80,lon:18.46,drive:0,flat:false,tide:false,dirs:[[110,250]],notes:'Home spot, shown for comparison. Directions to confirm.'},
  {id:'yzer',name:'Yzerfontein',area:'West Coast',lat:-33.34,lon:18.16,drive:60,flat:false,tide:false,dirs:[[202,337]],notes:'Wave spot. Best SW to NW.'},
  {id:'pringle',name:'Pringle Bay / Maanskyn Baai',area:'Overberg',lat:-34.35,lon:18.83,drive:75,flat:true,tide:false,dirs:[[202,337]],notes:'Waves, plus a flat lagoon at Maanskyn Baai on SW. SE is gusty.'},
- {id:'theewaters',name:'Theewaterskloof Dam',area:'Villiersdorp',lat:-34.07,lon:19.27,drive:75,flat:true,tide:false,unconfirmed:true,dirs:[[112,180]],notes:'Flat dam. Working directions unconfirmed (guess: SE to S).'},
+ {id:'theewaters',inland:true,name:'Theewaterskloof Dam',area:'Villiersdorp',lat:-34.07,lon:19.27,drive:75,flat:true,tide:false,unconfirmed:true,dirs:[[112,180]],notes:'Flat dam. Working directions unconfirmed (guess: SE to S).'},
  {id:'shark',name:'Langebaan: Shark Bay',area:'Langebaan lagoon',lat:-33.11,lon:18.04,drive:90,flat:true,tide:true,dirs:[[112,247],[292,337]],notes:'Flat, shallow lagoon. SE to SW, also NW. Busy on good days. Often windy when Cape Town is not.'},
  {id:'kraal',name:'Langebaan: Kraalbaai',area:'West Coast National Park',lat:-33.15,lon:18.06,drive:90,flat:true,tide:true,dirs:[[350,157]],notes:'Flat, shallow. N through E to SE.'},
  {id:'hermanus',name:'Hermanus lagoon',area:'Klein River lagoon',lat:-34.42,lon:19.30,drive:90,flat:true,tide:true,dirs:[[250,295]],notes:'Flat lagoon. West is the prime direction; SW is gusty. Check whether the lagoon mouth is open: if closed, tide does not matter.'},
- {id:'brandvlei',name:'Brandvlei Dam',area:'Worcester',lat:-33.71,lon:19.43,drive:105,flat:true,tide:false,dirs:[[202,337]],notes:'Flat dam. SW to NW, gusty thermal wind, often stronger than forecast. Run by Boland Kiteboarding Club.'},
+ {id:'brandvlei',inland:true,name:'Brandvlei Dam',area:'Worcester',lat:-33.71,lon:19.43,drive:105,flat:true,tide:false,dirs:[[202,337]],notes:'Flat dam. SW to NW, gusty thermal wind, often stronger than forecast. Run by Boland Kiteboarding Club.'},
  {id:'velddrif',name:'Velddrif (Berg River)',area:'West Coast',lat:-32.78,lon:18.16,drive:105,flat:true,tide:true,unconfirmed:true,dirs:[[135,250]],notes:'Very flat river and canals. Working directions unconfirmed (guess: SE to SW).'},
  {id:'paternoster',name:'Paternoster',area:'West Coast',lat:-32.81,lon:17.89,drive:120,flat:false,tide:false,dirs:[[170,250]],notes:'Waves. S to SW only; SE is offshore.'},
  {id:'elands',name:'Elands Bay',area:'West Coast',lat:-32.31,lon:18.34,drive:150,flat:false,tide:false,dirs:[[190,250]],notes:'Waves. SSW to SW (one guide lists SE to SW).'},
@@ -113,14 +113,18 @@ async function getJSON(url){const r=await fetch(url);if(!r.ok)throw new Error(r.
 
 async function load(){
  $('msg').innerHTML='';
- const lat=SPOTS.map(s=>s.lat).join(','), lon=SPOTS.map(s=>s.lon).join(',');
- const base=`latitude=${lat}&longitude=${lon}&timezone=Africa%2FJohannesburg&forecast_days=${DAYS}`;
- const wind = MODELS.map(([m]) => getJSON(`https://api.open-meteo.com/v1/forecast?${base}&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m&wind_speed_unit=kn&models=${m}`).catch(e=>({error:e.message})));
+ // Coastal and lagoon spots use the nearest SEA grid cell (wind over water); a land cell
+ // can sit inland where the model wind is much weaker. Dams use the land cell.
+ const groups=[SPOTS.filter(s=>!s.inland),SPOTS.filter(s=>s.inland)];
+ const url=(m,g,cs)=>`https://api.open-meteo.com/v1/forecast?latitude=${g.map(s=>s.lat).join(',')}&longitude=${g.map(s=>s.lon).join(',')}&timezone=Africa%2FJohannesburg&forecast_days=${DAYS}&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m&wind_speed_unit=kn&models=${m}&cell_selection=${cs}`;
+ const wind = MODELS.map(([m]) => Promise.all(groups.map((g,gi)=>g.length?getJSON(url(m,g,gi?'land':'sea')).then(r=>Array.isArray(r)?r:[r]):[]))
+   .then(([a,b])=>{const byId={};groups[0].forEach((s,i)=>byId[s.id]=a[i]);groups[1].forEach((s,i)=>byId[s.id]=b[i]);return SPOTS.map(s=>byId[s.id])})
+   .catch(e=>({error:e.message})));
  const tideSpots = SPOTS.filter(s=>s.tide);
  const tide = getJSON(`https://marine-api.open-meteo.com/v1/marine?latitude=${tideSpots.map(s=>s.lat).join(',')}&longitude=${tideSpots.map(s=>s.lon).join(',')}&timezone=Africa%2FJohannesburg&forecast_days=${DAYS}&hourly=sea_level_height_msl`).catch(e=>({error:e.message}));
  const res = await Promise.all([...wind, tide]);
  const models = {}, failed = [];
- MODELS.forEach(([m,label],i)=>{const r=res[i];if(r.error){failed.push(label);return}models[m]=Array.isArray(r)?r:[r]});
+ MODELS.forEach(([m,label],i)=>{const r=res[i];if(r.error){failed.push(label);return}models[m]=r});
  if(!Object.keys(models).length){$('msg').innerHTML=`<p class="err">Could not load the forecast. Check your connection and press Refresh.</p>`;$('best').textContent='No forecast loaded';return}
  if(failed.length)$('msg').innerHTML=`<p class="err">${esc(failed.join(', '))} forecast did not load; scores use the other models.</p>`;
  const tr=res[MODELS.length], tides={};
