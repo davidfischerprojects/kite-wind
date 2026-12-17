@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kite wind</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0b1726);--ink:light-dark(#10223a,#e8f1fa);--mute:light-dark(#5a6b80,#93a6bb);--sky:#4fb3e8;--line:light-dark(#dde6ef,#1e3248);--card:light-dark(#f4f8fb,#12233a);--go:#1f9d55;--maybe:#e8a317;--no:light-dark(#e4e9ef,#1a2c42);--hot:#ff7a1a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Outfit,system-ui,sans-serif;line-height:1.1;margin:0}
+header{background:var(--sky);color:#10223a;padding:22px 16px 20px}
+header .in,main{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(30px,6vw,46px)}
+#best{font-size:18px;margin:8px 0 0;font-weight:600}
+#meta{font-size:13px;margin-top:6px;opacity:.8}
+main{padding:16px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+button,select{font:inherit;font-size:16px;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+button:focus-visible,td button:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.legend{font-size:13px;color:var(--mute);display:flex;gap:12px;flex-wrap:wrap}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:4px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+#grid th,#grid td{border-bottom:1px solid var(--line);padding:4px;text-align:left;vertical-align:middle}
+#grid thead th{font-size:13px;color:var(--mute);font-weight:600;white-space:nowrap}
+#grid th.spot{position:sticky;left:0;background:var(--bg);z-index:1;min-width:150px;max-width:190px;font-weight:600}
+.spot small{display:block;color:var(--mute);font-weight:400;font-size:13px}
+.cell{width:100%;min-width:86px;min-height:56px;border:0;border-radius:8px;padding:6px;text-align:left;font-size:13px;line-height:1.25;display:block}
+.g{background:var(--go);color:#fff}.a{background:var(--maybe);color:#10223a}.r{background:var(--no);color:var(--mute)}
+.cell b{font-size:15px;display:block}
+.cell.sel{outline:3px solid var(--hot);outline-offset:-3px}
+.gust{color:var(--hot);font-weight:700}
+.g .gust{color:#fff3c4}
+#detail{margin-top:22px;background:var(--card);border-radius:14px;padding:16px}
+#detail h2{font-size:26px}
+#detail p{margin:6px 0}
+.notes{color:var(--mute);font-size:14px}
+.hours{margin-top:12px;display:grid;gap:3px}
+.hr{display:grid;grid-template-columns:44px 1fr 92px;gap:8px;align-items:center;font-size:13px}
+.track{background:var(--bg);border-radius:6px;height:22px;position:relative;overflow:hidden}
+.fill{height:100%;border-radius:6px;background:var(--no)}
+.fill.ok{background:var(--go)}
+.gl{position:absolute;top:0;bottom:0;width:2px;background:var(--hot)}
+.arr{display:inline-block;width:16px;text-align:center}
+.hr.cons .lbl{font-weight:700}
+#tide{width:100%;height:110px;display:block;margin-top:14px}
+.err{background:#ffe3d1;color:#6b2a00;padding:12px;border-radius:10px;margin-bottom:12px}
+footer{max-width:1240px;margin:24px auto;padding:0 16px 40px;color:var(--mute);font-size:13px}
+@media (prefers-reduced-motion:no-preference){.cell{transition:transform .1s}.cell:active{transform:scale(.97)}}
+@media (max-width:600px){#grid th.spot{min-width:118px}.cell{min-width:74px}}
+</style>
+</head>
+<body>
+<header><div class="in">
+<h1>Kite wind: Cape Town and beyond</h1>
+<p id="best">Loading forecast…</p>
+<p id="meta"></p>
+</div></header>
+<main>
+<div id="msg"></div>
+<div class="bar">
+<button id="flat" aria-pressed="false">Flat water only</button>
+<button id="reload">Refresh</button>
+<span class="legend"><span><i style="background:var(--go)"></i>Go: steady and in direction</span><span><i style="background:var(--maybe)"></i>Maybe</span><span><i style="background:var(--no)"></i>No</span><span class="gust">! gusty</span></span>
+</div>
+<div class="scroll"><table id="grid"><thead></thead><tbody></tbody></table></div>
+<section id="detail" hidden></section>
+</main>
+<footer>
+<p>Forecast: Open-Meteo, three models (ECMWF, GFS, ICON). Usable hour = average wind of at least 15 kn from the spot's working directions, 8am–7pm. Go = enough usable hours in a row (3h for spots under an hour away, 4h further) with at least 2 of 3 models agreeing. Days 5–7 are an early look only.</p>
+<p>Tides come from a forecast model, not official tide tables; use them as a rough guide. Spot directions come from online kite guides; spots marked "unconfirmed" are guesses.</p>
+</footer>
+<script>
+{
+const MIN_KN = 15, DAY_START = 8, DAY_END = 19, DAYS = 7;
+const MODELS = [['ecmwf_ifs025','ECMWF'],['gfs_seamless','GFS'],['icon_seamless','ICON']];
+// dirs: list of [from,to] degrees the wind comes FROM, clockwise (from>to wraps through north)
+const SPOTS = [
+ {id:'dolphin',name:'Dolphin Beach',area:'Blouberg (home)',lat:-33.80,lon:18.46,drive:0,flat:false,tide:false,dirs:[[110,250]],notes:'Home spot, shown for comparison. Directions to confirm.'},
+ {id:'yzer',name:'Yzerfontein',area:'West Coast',lat:-33.34,lon:18.16,drive:60,flat:false,tide:false,dirs:[[202,337]],notes:'Wave spot. Best SW to NW.'},
+ {id:'pringle',name:'Pringle Bay / Maanskyn Baai',area:'Overberg',lat:-34.35,lon:18.83,drive:75,flat:true,tide:false,dirs:[[202,337]],notes:'Waves, plus a flat lagoon at Maanskyn Baai on SW. SE is gusty.'},
+ {id:'theewaters',name:'Theewaterskloof Dam',area:'Villiersdorp',lat:-34.07,lon:19.27,drive:75,flat:true,tide:false,unconfirmed:true,dirs:[[112,180]],notes:'Flat dam. Working directions unconfirmed (guess: SE to S).'},
+ {id:'shark',name:'Langebaan: Shark Bay',area:'Langebaan lagoon',lat:-33.11,lon:18.04,drive:90,flat:true,tide:true,dirs:[[112,247],[292,337]],notes:'Flat, shallow lagoon. SE to SW, also NW. Busy on good days. Often windy when Cape Town is not.'},
+ {id:'kraal',name:'Langebaan: Kraalbaai',area:'West Coast National Park',lat:-33.15,lon:18.06,drive:90,flat:true,tide:true,dirs:[[350,157]],notes:'Flat, shallow. N through E to SE.'},
+ {id:'hermanus',name:'Hermanus lagoon',area:'Klein River lagoon',lat:-34.42,lon:19.30,drive:90,flat:true,tide:true,dirs:[[250,295]],notes:'Flat lagoon. West is the prime direction; SW is gusty. Check whether the lagoon mouth is open: if closed, tide does not matter.'},
+ {id:'brandvlei',name:'Brandvlei Dam',area:'Worcester',lat:-33.71,lon:19.43,drive:105,flat:true,tide:false,dirs:[[202,337]],notes:'Flat dam. SW to NW, gusty thermal wind, often stronger than forecast. Run by Boland Kiteboarding Club.'},
+ {id:'velddrif',name:'Velddrif (Berg River)',area:'West Coast',lat:-32.78,lon:18.16,drive:105,flat:true,tide:true,unconfirmed:true,dirs:[[135,250]],notes:'Very flat river and canals. Working directions unconfirmed (guess: SE to SW).'},
+ {id:'paternoster',name:'Paternoster',area:'West Coast',lat:-32.81,lon:17.89,drive:120,flat:false,tide:false,dirs:[[170,250]],notes:'Waves. S to SW only; SE is offshore.'},
+ {id:'elands',name:'Elands Bay',area:'West Coast',lat:-32.31,lon:18.34,drive:150,flat:false,tide:false,dirs:[[190,250]],notes:'Waves. SSW to SW (one guide lists SE to SW).'},
+ {id:'struis',name:'Struisbaai',area:'Bay and harbour',lat:-34.80,lon:20.06,drive:165,flat:true,tide:false,dirs:[[112,157]],notes:'Protected bay with flat water; harbour for flat riding. SE is best.'},
+ {id:'witsand',name:'Witsand',area:'Breede River mouth',lat:-34.40,lon:20.85,drive:210,flat:true,tide:true,dirs:[[67,112]],notes:'Flat lagoon at the river mouth. Easterly is best; SW is gusty.'}
+];
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const inDir = (d, dirs) => dirs.some(([a,b]) => a <= b ? d >= a && d <= b : d >= a || d <= b);
+const compass = d => ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'][Math.round(d/22.5)%16];
+const dirsText = dirs => dirs.map(([a,b]) => compass(a)+'–'+compass(b)).join(', ');
+const needH = s => s.drive < 60 ? 3 : 4;
+const hh = h => (h%12||12)+(h<12?'am':'pm');
+const circMean = ds => {let x=0,y=0;ds.forEach(d=>{x+=Math.cos(d*Math.PI/180);y+=Math.sin(d*Math.PI/180)});return (Math.atan2(y,x)*180/Math.PI+360)%360};
+const longestRun = arr => {let best=[0,-1,-1],cur=0;arr.forEach((v,i)=>{cur=v?cur+1:0;if(cur>best[0])best=[cur,i-cur+1,i]});return best};
+
+let data = null, flatOnly = false, sel = null;
+try { flatOnly = localStorage.getItem('kw-flat') === '1'; } catch(e) {}
+
+async function getJSON(url){const r=await fetch(url);if(!r.ok)throw new Error(r.status+' '+(await r.text()).slice(0,120));return r.json()}
+
+async function load(){
+ $('msg').innerHTML='';
+ const lat=SPOTS.map(s=>s.lat).join(','), lon=SPOTS.map(s=>s.lon).join(',');
+ const base=`latitude=${lat}&longitude=${lon}&timezone=Africa%2FJohannesburg&forecast_days=${DAYS}`;
+ const wind = MODELS.map(([m]) => getJSON(`https://api.open-meteo.com/v1/forecast?${base}&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m&wind_speed_unit=kn&models=${m}`).catch(e=>({error:e.message})));
+ const tideSpots = SPOTS.filter(s=>s.tide);
+ const tide = getJSON(`https://marine-api.open-meteo.com/v1/marine?latitude=${tideSpots.map(s=>s.lat).join(',')}&longitude=${tideSpots.map(s=>s.lon).join(',')}&timezone=Africa%2FJohannesburg&forecast_days=${DAYS}&hourly=sea_level_height_msl`).catch(e=>({error:e.message}));
+ const res = await Promise.all([...wind, tide]);
+ const models = {}, failed = [];
+ MODELS.forEach(([m,label],i)=>{const r=res[i];if(r.error){failed.push(label);return}models[m]=Array.isArray(r)?r:[r]});
+ if(!Object.keys(models).length){$('msg').innerHTML=`<p class="err">Could not load the forecast. Check your connection and press Refresh.</p>`;$('best').textContent='No forecast loaded';return}
+ if(failed.length)$('msg').innerHTML=`<p class="err">${esc(failed.join(', '))} forecast did not load; scores use the other models.</p>`;
+ const tr=res[MODELS.length], tides={};
+ if(!tr.error)(Array.isArray(tr)?tr:[tr]).forEach((t,i)=>tides[tideSpots[i].id]=t.hourly);
+ data = build(models, tides);
+ data.at = new Date();
+ render();
+}
+
+function build(models, tides){
+ const times = Object.values(models)[0][0].hourly.time;
+ const days = [...new Set(times.map(t=>t.slice(0,10)))].slice(0,DAYS);
+ const out = {days, spots:{}};
+ SPOTS.forEach((s,si)=>{
+  out.spots[s.id] = days.map(day=>{
+   const hours=[];
+   for(let h=DAY_START;h<DAY_END;h++){
+    const t=`${day}T${String(h).padStart(2,'0')}:00`, idx=times.indexOf(t);
+    const per=[];
+    for(const [m,label] of MODELS){
+     const H=models[m]?.[si]?.hourly; if(!H||idx<0)continue;
+     const sp=H.wind_speed_10m?.[idx], dr=H.wind_direction_10m?.[idx], gu=H.wind_gusts_10m?.[idx];
+     if(sp==null||dr==null)continue;
+     per.push({label,sp,dr,gu,ok:sp>=MIN_KN&&inDir(dr,s.dirs)});
+    }
+    const n=per.length, okN=per.filter(p=>p.ok).length;
+    const gusts=per.map(p=>p.gu).filter(g=>g!=null);
+    hours.push({h,n,okN,cons:n>0&&okN>=Math.min(2,n),
+     sp:n?per.reduce((a,p)=>a+p.sp,0)/n:null, dr:n?circMean(per.map(p=>p.dr)):null,
+     gu:gusts.length?Math.max(...gusts):null, per});
+   }
+   const [len,a,b]=longestRun(hours.map(x=>x.cons));
+   const singleBest=Math.max(0,...MODELS.map(([,label])=>longestRun(hours.map(x=>x.per.find(p=>p.label===label)?.ok))[0]));
+   const need=needH(s);
+   const status = len>=need ? 'g' : (len>=2||singleBest>=need) ? 'a' : 'r';
+   const win = len? hours.slice(a,b+1):[];
+   const avg = win.length? win.reduce((x,y)=>x+y.sp,0)/win.length : null;
+   const gustAvg = win.filter(x=>x.gu!=null).map(x=>x.gu);
+   const gusty = win.length && gustAvg.length ? (gustAvg.reduce((x,y)=>x+y,0)/gustAvg.length) > avg*1.5 : false;
+   return {day,hours,len,from:len?hours[a].h:null,to:len?hours[b].h+1:null,avg,dir:win.length?circMean(win.map(x=>x.dr)):null,status,gusty,singleBest,tide:tides[s.id]||null};
+  });
+ });
+ return out;
+}
+
+function dayLabel(d,i){const dt=new Date(d+'T12:00:00');return i===0?'Today':i===1?'Tomorrow':dt.toLocaleDateString('en-ZA',{weekday:'short',day:'numeric'})}
+
+function cellHTML(c){
+ if(c.status==='r'){const pk=c.hours.reduce((m,h)=>(h.sp||0)>(m.sp||0)?h:m,c.hours[0]);return `<b>No</b>${pk&&pk.sp!=null?'max '+Math.round(pk.sp)+' kn '+compass(pk.dr):'no data'}`}
+ const win=c.len?`${hh(c.from)}–${hh(c.to)}`:'short / models split';
+ return `<b>${c.len?Math.round(c.avg)+' kn '+compass(c.dir):'Maybe'}${c.gusty?' <span class="gust">!</span>':''}</b>${win}`;
+}
+
+function render(){
+ if(!data)return;
+ const spots=SPOTS.filter(s=>!flatOnly||s.flat);
+ $('grid').tHead.innerHTML=`<tr><th class="spot">Spot</th>${data.days.map((d,i)=>`<th>${dayLabel(d,i)}${i>=4?' <small>(early)</small>':''}</th>`).join('')}</tr>`;
+ $('grid').tBodies[0].innerHTML=spots.map(s=>`<tr><th class="spot" scope="row">${esc(s.name)}<small>${s.drive?'~'+(s.drive/60).toFixed(s.drive%60?1:0)+'h':'home'} · ${esc(dirsText(s.dirs))}${s.unconfirmed?' (unconfirmed)':''}</small></th>${data.spots[s.id].map((c,i)=>`<td><button class="cell ${c.status}${sel&&sel[0]===s.id&&sel[1]===i?' sel':''}" data-s="${s.id}" data-d="${i}" aria-label="${esc(s.name)} ${dayLabel(c.day,i)}">${cellHTML(c)}</button></td>`).join('')}</tr>`).join('');
+ const goods=[];
+ SPOTS.filter(s=>s.drive>0).forEach(s=>data.spots[s.id].forEach((c,i)=>{if(c.status==='g')goods.push({s,c,i})}));
+ goods.sort((x,y)=>x.i-y.i||y.c.len-x.c.len);
+ $('best').textContent = goods.length ? `Next go: ${goods[0].s.name}, ${dayLabel(goods[0].c.day,goods[0].i).toLowerCase()} ${hh(goods[0].c.from)}–${hh(goods[0].c.to)}, ${Math.round(goods[0].c.avg)} kn ${compass(goods[0].c.dir)}${goods.length>1?` · ${goods.length-1} more go day${goods.length>2?'s':''} this week`:''}` : 'No go days away from home in the next 7 days.';
+ $('meta').textContent=`Updated ${data.at.toLocaleTimeString('en-ZA',{hour:'2-digit',minute:'2-digit'})}. Tap a day for the hour-by-hour view.`;
+ if(sel)renderDetail();
+}
+
+function renderDetail(){
+ const [id,i]=sel, s=SPOTS.find(x=>x.id===id), c=data.spots[id][i], el=$('detail');
+ const max=Math.max(30,...c.hours.map(h=>Math.max(h.sp||0,h.gu||0)));
+ const verdict={g:'Go',a:'Maybe',r:'No'}[c.status];
+ const why = c.status==='g'?`${c.len}h of steady, in-direction wind with the models agreeing.`
+  : c.status==='a'?(c.len?`Only ${c.len}h usable where the models agree (want ${needH(s)}h).`:`One model shows ${c.singleBest}h usable, the others don't.`)
+  : `No usable window: under ${MIN_KN} kn or wrong direction.`;
+ el.hidden=false;
+ el.innerHTML=`<h2>${esc(s.name)}: ${dayLabel(c.day,i)} · ${verdict}</h2>
+ <p>${esc(why)}${c.gusty?' <span class="gust">Gusty: gusts well above the average.</span>':''}</p>
+ <p class="notes">Works on ${esc(dirsText(s.dirs))}${s.unconfirmed?' (unconfirmed)':''}. ${esc(s.notes)}</p>
+ <div class="hours">${c.hours.map(h=>`<div class="hr${h.cons?' cons':''}"><span class="lbl">${hh(h.h)}</span><div class="track" title="${esc(h.per.map(p=>p.label+' '+Math.round(p.sp)+'kn '+compass(p.dr)).join(', '))}"><div class="fill${h.cons?' ok':''}" style="width:${h.sp==null?0:Math.min(100,h.sp/max*100)}%"></div>${h.gu!=null?`<div class="gl" style="left:${Math.min(99,h.gu/max*100)}%"></div>`:''}</div><span>${h.sp==null?'–':Math.round(h.sp)+' kn'} <span class="arr" style="transform:rotate(${(h.dr??0)+180}deg)" aria-hidden="true">↑</span>${h.dr==null?'':compass(h.dr)}</span></div>`).join('')}</div>
+ <p class="notes">Bar = average of the models; orange tick = strongest gust; green = usable and the models agree. Hover or long-press a bar for each model.</p>
+ ${s.tide?(c.tide?'<svg id="tide" role="img" aria-label="Tide curve"></svg><p class="notes">Tide (model estimate, not official tables). Shaded = 8am–7pm.</p>':'<p class="notes">Tide data did not load.</p>'):''}`;
+ if(s.tide&&c.tide)drawTide(c);
+}
+
+function drawTide(c){
+ const svg=$('tide'), W=svg.clientWidth||600, H=110, T=c.tide;
+ const idx=T.time.map((t,k)=>t.startsWith(c.day)?k:-1).filter(k=>k>=0);
+ const v=idx.map(k=>T.sea_level_height_msl[k]).filter(x=>x!=null);
+ if(v.length<2){svg.outerHTML='<p class="notes">No tide values for this day.</p>';return}
+ const lo=Math.min(...v),hi=Math.max(...v), x=k=>k/23*(W-44)+22, y=val=>H-20-(val-lo)/(hi-lo||1)*(H-40);
+ const pts=idx.map((k,j)=>[x(j),y(T.sea_level_height_msl[k])]);
+ let ext='';
+ for(let j=1;j<pts.length-1;j++){const a=T.sea_level_height_msl[idx[j-1]],b=T.sea_level_height_msl[idx[j]],d=T.sea_level_height_msl[idx[j+1]];if((b>a&&b>=d)||(b<a&&b<=d))ext+=`<text x="${pts[j][0]}" y="${b>a?pts[j][1]-6:pts[j][1]+14}" text-anchor="middle" font-size="12" fill="currentColor">${b>a?'High':'Low'} ${hh(j)}</text>`}
+ svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+ svg.innerHTML=`<rect x="${x(DAY_START)}" y="0" width="${x(DAY_END)-x(DAY_START)}" height="${H-14}" fill="var(--bg)"/><polyline fill="none" stroke="var(--sky)" stroke-width="3" points="${pts.map(p=>p.join(',')).join(' ')}"/>${ext}${[0,6,12,18].map(h=>`<text x="${x(h)}" y="${H-2}" font-size="12" fill="currentColor" text-anchor="middle">${hh(h)}</text>`).join('')}`;
+}
+
+$('grid').addEventListener('click',e=>{const b=e.target.closest('.cell');if(!b)return;sel=[b.dataset.s,+b.dataset.d];render();$('detail').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'})});
+$('flat').addEventListener('click',()=>{flatOnly=!flatOnly;try{localStorage.setItem('kw-flat',flatOnly?'1':'0')}catch(e){}$('flat').setAttribute('aria-pressed',flatOnly);render()});
+$('flat').setAttribute('aria-pressed',flatOnly);
+$('reload').addEventListener('click',load);
+const tideObs=new ResizeObserver(()=>{if(sel&&data){const s=SPOTS.find(x=>x.id===sel[0]);const c=data.spots[sel[0]][sel[1]];if(s.tide&&c.tide&&$('tide'))drawTide(c)}});
+tideObs.observe(document.body);
+load();
+}
+</script>
+</body>
+</html>
