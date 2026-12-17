@@ -22,6 +22,7 @@ main{padding:16px}
 button,select{font:inherit;font-size:16px;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
 button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 button:focus-visible,td button:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.mg{font-size:15px;display:flex;align-items:center;gap:6px}.mg input{width:68px;min-height:44px;font:inherit;font-size:16px;padding:0 8px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
 .legend{font-size:13px;color:var(--mute);display:flex;gap:12px;flex-wrap:wrap}
 .legend i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:4px}
 .scroll{overflow-x:auto}
@@ -41,7 +42,7 @@ table{border-collapse:collapse;width:100%}
 #detail p{margin:6px 0}
 .notes{color:var(--mute);font-size:14px}
 .hours{margin-top:12px;display:grid;gap:3px}
-.hr{display:grid;grid-template-columns:44px 1fr 92px;gap:8px;align-items:center;font-size:13px}
+.hr{display:grid;grid-template-columns:44px 1fr 132px;gap:8px;align-items:center;font-size:13px}
 .track{background:var(--bg);border-radius:6px;height:22px;position:relative;overflow:hidden}
 .fill{height:100%;border-radius:6px;background:var(--no)}
 .fill.ok{background:var(--go)}
@@ -65,20 +66,21 @@ footer{max-width:1240px;margin:24px auto;padding:0 16px 40px;color:var(--mute);f
 <div id="msg"></div>
 <div class="bar">
 <button id="flat" aria-pressed="false">Flat water only</button>
+<label class="mg">Go when model gusts ≥ <input id="mg" type="number" inputmode="numeric" min="10" max="35" step="1"> kn</label>
 <button id="reload">Refresh</button>
-<span class="legend"><span><i style="background:var(--go)"></i>Go: steady and in direction</span><span><i style="background:var(--maybe)"></i>Maybe</span><span><i style="background:var(--no)"></i>No</span><span class="gust">! gusty</span></span>
+<span class="legend"><span><i style="background:var(--go)"></i>Go: steady and in direction</span><span><i style="background:var(--maybe)"></i>Maybe</span><span><i style="background:var(--no)"></i>No</span><span>Numbers = model gusts (kn)</span></span>
 </div>
 <div class="scroll"><table id="grid"><thead></thead><tbody></tbody></table></div>
 <section id="detail" hidden></section>
 </main>
 <footer>
-<p>Forecast: Open-Meteo, three models (ECMWF, GFS, ICON). Usable hour = average wind of at least 15 kn from the spot's working directions, 8am–7pm. Go = enough usable hours in a row (3h for spots under an hour away, 4h further) with at least 2 of 3 models agreeing. Days 5–7 are an early look only.</p>
+<p>Forecast: Open-Meteo, three models (ECMWF, GFS, ICON). These global models under-read local wind (e.g. Dolphin Beach: models 11–13 kn avg when it was really 22 gusting 32), so a usable hour = model gusts at or above your setting (default 17 kn) from the spot's working directions, 8am–7pm. Numbers in the table are model gusts. Go = enough usable hours in a row (3h for spots under an hour away, 4h further) with at least 2 of 3 models agreeing. Days 5–7 are an early look only.</p>
 <p>Tides come from a forecast model, not official tide tables; use them as a rough guide. Spot directions come from online kite guides; spots marked "unconfirmed" are guesses.</p>
 </footer>
 <script>
 {
-const MIN_KN = 15, DAY_START = 8, DAY_END = 19, DAYS = 7;
-const MODELS = [['ecmwf_ifs025','ECMWF'],['gfs_seamless','GFS'],['icon_seamless','ICON']];
+let MIN_GUST = 17; const MIN_KN = 15, DAY_START = 8, DAY_END = 19, DAYS = 7;
+const MODELS = [['ecmwf_ifs','ECMWF'],['gfs_seamless','GFS'],['icon_seamless','ICON']];
 // dirs: list of [from,to] degrees the wind comes FROM, clockwise (from>to wraps through north)
 const SPOTS = [
  {id:'dolphin',name:'Dolphin Beach',area:'Blouberg (home)',lat:-33.80,lon:18.46,drive:0,flat:false,tide:false,dirs:[[110,250]],notes:'Home spot, shown for comparison. Directions to confirm.'},
@@ -106,8 +108,8 @@ const hh = h => (h%12||12)+(h<12?'am':'pm');
 const circMean = ds => {let x=0,y=0;ds.forEach(d=>{x+=Math.cos(d*Math.PI/180);y+=Math.sin(d*Math.PI/180)});return (Math.atan2(y,x)*180/Math.PI+360)%360};
 const longestRun = arr => {let best=[0,-1,-1],cur=0;arr.forEach((v,i)=>{cur=v?cur+1:0;if(cur>best[0])best=[cur,i-cur+1,i]});return best};
 
-let data = null, flatOnly = false, sel = null;
-try { flatOnly = localStorage.getItem('kw-flat') === '1'; } catch(e) {}
+let data = null, flatOnly = false, sel = null, raw = null;
+try { flatOnly = localStorage.getItem('kw-flat') === '1'; const g=+localStorage.getItem('kw-gust'); if(g>=10&&g<=35) MIN_GUST=g; } catch(e) {}
 
 async function getJSON(url){const r=await fetch(url);if(!r.ok)throw new Error(r.status+' '+(await r.text()).slice(0,120));return r.json()}
 
@@ -129,8 +131,9 @@ async function load(){
  if(failed.length)$('msg').innerHTML=`<p class="err">${esc(failed.join(', '))} forecast did not load; scores use the other models.</p>`;
  const tr=res[MODELS.length], tides={};
  if(!tr.error)(Array.isArray(tr)?tr:[tr]).forEach((t,i)=>tides[tideSpots[i].id]=t.hourly);
+ raw = {models, tides, at:new Date()};
  data = build(models, tides);
- data.at = new Date();
+ data.at = raw.at;
  render();
 }
 
@@ -148,23 +151,24 @@ function build(models, tides){
      const H=models[m]?.[si]?.hourly; if(!H||idx<0)continue;
      const sp=H.wind_speed_10m?.[idx], dr=H.wind_direction_10m?.[idx], gu=H.wind_gusts_10m?.[idx];
      if(sp==null||dr==null)continue;
-     per.push({label,sp,dr,gu,ok:sp>=MIN_KN&&inDir(dr,s.dirs)});
+     // Global models under-read local wind; their gust number tracks the real average better.
+     per.push({label,sp,dr,gu,ok:(gu!=null?gu>=MIN_GUST:sp>=MIN_KN)&&inDir(dr,s.dirs)});
     }
     const n=per.length, okN=per.filter(p=>p.ok).length;
     const gusts=per.map(p=>p.gu).filter(g=>g!=null);
     hours.push({h,n,okN,cons:n>0&&okN>=Math.min(2,n),
      sp:n?per.reduce((a,p)=>a+p.sp,0)/n:null, dr:n?circMean(per.map(p=>p.dr)):null,
-     gu:gusts.length?Math.max(...gusts):null, per});
+     gu:gusts.length?gusts.reduce((a,g)=>a+g,0)/gusts.length:null, per});
    }
    const [len,a,b]=longestRun(hours.map(x=>x.cons));
    const singleBest=Math.max(0,...MODELS.map(([,label])=>longestRun(hours.map(x=>x.per.find(p=>p.label===label)?.ok))[0]));
    const need=needH(s);
    const status = len>=need ? 'g' : (len>=2||singleBest>=need) ? 'a' : 'r';
    const win = len? hours.slice(a,b+1):[];
-   const avg = win.length? win.reduce((x,y)=>x+y.sp,0)/win.length : null;
-   const gustAvg = win.filter(x=>x.gu!=null).map(x=>x.gu);
-   const gusty = win.length && gustAvg.length ? (gustAvg.reduce((x,y)=>x+y,0)/gustAvg.length) > avg*1.5 : false;
-   return {day,hours,len,from:len?hours[a].h:null,to:len?hours[b].h+1:null,avg,dir:win.length?circMean(win.map(x=>x.dr)):null,status,gusty,singleBest,tide:tides[s.id]||null};
+   const avg = win.length? win.reduce((x,y)=>x+(y.gu??y.sp),0)/win.length : null;
+   const avgSp = win.length? win.reduce((x,y)=>x+y.sp,0)/win.length : null;
+   const gusty = false;
+   return {day,hours,len,from:len?hours[a].h:null,to:len?hours[b].h+1:null,avg,dir:win.length?circMean(win.map(x=>x.dr)):null,status,gusty,avgSp,singleBest,tide:tides[s.id]||null};
   });
  });
  return out;
@@ -173,7 +177,7 @@ function build(models, tides){
 function dayLabel(d,i){const dt=new Date(d+'T12:00:00');return i===0?'Today':i===1?'Tomorrow':dt.toLocaleDateString('en-ZA',{weekday:'short',day:'numeric'})}
 
 function cellHTML(c){
- if(c.status==='r'){const pk=c.hours.reduce((m,h)=>(h.sp||0)>(m.sp||0)?h:m,c.hours[0]);return `<b>No</b>${pk&&pk.sp!=null?'max '+Math.round(pk.sp)+' kn '+compass(pk.dr):'no data'}`}
+ if(c.status==='r'){const f=h=>h.gu??h.sp??0, pk=c.hours.reduce((m,h)=>f(h)>f(m)?h:m,c.hours[0]);return `<b>No</b>${pk&&pk.sp!=null?'max '+Math.round(f(pk))+' kn '+compass(pk.dr):'no data'}`}
  const win=c.len?`${hh(c.from)}–${hh(c.to)}`:'short / models split';
  return `<b>${c.len?Math.round(c.avg)+' kn '+compass(c.dir):'Maybe'}${c.gusty?' <span class="gust">!</span>':''}</b>${win}`;
 }
@@ -193,17 +197,18 @@ function render(){
 
 function renderDetail(){
  const [id,i]=sel, s=SPOTS.find(x=>x.id===id), c=data.spots[id][i], el=$('detail');
- const max=Math.max(30,...c.hours.map(h=>Math.max(h.sp||0,h.gu||0)));
+ const max=Math.max(35,...c.hours.map(h=>Math.max(h.sp||0,h.gu||0)));
  const verdict={g:'Go',a:'Maybe',r:'No'}[c.status];
- const why = c.status==='g'?`${c.len}h of steady, in-direction wind with the models agreeing.`
+ const why = c.status==='g'?`${c.len}h of in-direction wind with the models agreeing: gusts about ${Math.round(c.avg)} kn, model average ${Math.round(c.avgSp)} kn.`
   : c.status==='a'?(c.len?`Only ${c.len}h usable where the models agree (want ${needH(s)}h).`:`One model shows ${c.singleBest}h usable, the others don't.`)
-  : `No usable window: under ${MIN_KN} kn or wrong direction.`;
+  : `No usable window: gusts under ${MIN_GUST} kn or wrong direction.`;
  el.hidden=false;
  el.innerHTML=`<h2>${esc(s.name)}: ${dayLabel(c.day,i)} · ${verdict}</h2>
  <p>${esc(why)}${c.gusty?' <span class="gust">Gusty: gusts well above the average.</span>':''}</p>
+ <p><a href="https://www.google.com/search?q=${encodeURIComponent('windguru '+s.name.split(':').pop().trim()+' South Africa')}" target="_blank" rel="noopener">Windguru (detailed models)</a> · <a href="https://www.windy.com/?${s.lat},${s.lon},11" target="_blank" rel="noopener">Windy map (live stations)</a></p>
  <p class="notes">Works on ${esc(dirsText(s.dirs))}${s.unconfirmed?' (unconfirmed)':''}. ${esc(s.notes)}</p>
- <div class="hours">${c.hours.map(h=>`<div class="hr${h.cons?' cons':''}"><span class="lbl">${hh(h.h)}</span><div class="track" title="${esc(h.per.map(p=>p.label+' '+Math.round(p.sp)+'kn '+compass(p.dr)).join(', '))}"><div class="fill${h.cons?' ok':''}" style="width:${h.sp==null?0:Math.min(100,h.sp/max*100)}%"></div>${h.gu!=null?`<div class="gl" style="left:${Math.min(99,h.gu/max*100)}%"></div>`:''}</div><span>${h.sp==null?'–':Math.round(h.sp)+' kn'} <span class="arr" style="transform:rotate(${(h.dr??0)+180}deg)" aria-hidden="true">↑</span>${h.dr==null?'':compass(h.dr)}</span></div>`).join('')}</div>
- <p class="notes">Bar = average of the models; orange tick = strongest gust; green = usable and the models agree. Hover or long-press a bar for each model.</p>
+ <div class="hours">${c.hours.map(h=>`<div class="hr${h.cons?' cons':''}"><span class="lbl">${hh(h.h)}</span><div class="track" title="${esc(h.per.map(p=>p.label+' gust '+(p.gu==null?'–':Math.round(p.gu))+' / avg '+Math.round(p.sp)+' kn '+compass(p.dr)).join(', '))}"><div class="fill${h.cons?' ok':''}" style="width:${h.sp==null?0:Math.min(100,h.sp/max*100)}%"></div>${h.gu!=null?`<div class="gl" style="left:${Math.min(99,h.gu/max*100)}%"></div>`:''}</div><span>${h.sp==null?'–':(h.gu!=null?Math.round(h.gu)+' / ':'')+Math.round(h.sp)+' kn'} <span class="arr" style="transform:rotate(${(h.dr??0)+180}deg)" aria-hidden="true">↑</span>${h.dr==null?'':compass(h.dr)}</span></div>`).join('')}</div>
+ <p class="notes">Solid bar = model average wind; orange tick = model gusts (the number that best matches real wind at the beach); green = usable and the models agree. Hover or long-press a bar for each model.</p>
  ${s.tide?(c.tide?'<svg id="tide" role="img" aria-label="Tide curve"></svg><p class="notes">Tide (model estimate, not official tables). Shaded = 8am–7pm.</p>':'<p class="notes">Tide data did not load.</p>'):''}`;
  if(s.tide&&c.tide)drawTide(c);
 }
@@ -225,6 +230,8 @@ $('grid').addEventListener('click',e=>{const b=e.target.closest('.cell');if(!b)r
 $('flat').addEventListener('click',()=>{flatOnly=!flatOnly;try{localStorage.setItem('kw-flat',flatOnly?'1':'0')}catch(e){}$('flat').setAttribute('aria-pressed',flatOnly);render()});
 $('flat').setAttribute('aria-pressed',flatOnly);
 $('reload').addEventListener('click',load);
+$('mg').value=MIN_GUST;
+$('mg').addEventListener('change',()=>{const v=Math.round(+$('mg').value);if(!(v>=10&&v<=35)){$('mg').value=MIN_GUST;return}MIN_GUST=v;try{localStorage.setItem('kw-gust',v)}catch(e){}if(raw){data=build(raw.models,raw.tides);data.at=raw.at;render()}});
 const tideObs=new ResizeObserver(()=>{if(sel&&data){const s=SPOTS.find(x=>x.id===sel[0]);const c=data.spots[sel[0]][sel[1]];if(s.tide&&c.tide&&$('tide'))drawTide(c)}});
 tideObs.observe(document.body);
 load();
